@@ -61,6 +61,15 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .hide{display:none!important}
 details summary{cursor:pointer;font:700 14px Alexandria;list-style:none}
 details summary::-webkit-details-marker{display:none}
+.bigpick{display:flex;align-items:center;gap:14px;margin:12px 0;padding:16px;border-radius:20px;border:1.5px dashed color-mix(in srgb,var(--acc) 70%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 20%,transparent),rgba(123,92,255,.14));background-size:cover;background-position:center;position:relative;overflow:hidden;min-height:84px}
+.bigpick input{display:none}
+.bigpick.has{border-style:solid}
+.bigpick.has::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.75),rgba(0,0,0,.35))}
+.bp-ic{position:relative;font-size:30px;width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:rgba(255,255,255,.12)}
+.bp-tx{position:relative;display:flex;flex-direction:column;gap:3px}
+.bp-tx b{font:800 17px Alexandria}
+.bp-tx small{color:#d9d4f0;font-size:12.5px}
 .result{margin-top:10px;text-align:center}
 .result video,.result img{max-width:100%;border-radius:14px}
 .result a{display:inline-block;margin-top:8px;color:var(--acc);font-weight:600}
@@ -83,6 +92,11 @@ details summary::-webkit-details-marker{display:none}
 
 <!-- ============ TEXT MODE ============ -->
 <section id="textMode">
+  <label class="bigpick" id="bigPick">
+    <input type="file" id="bgImg" accept="image/*">
+    <span class="bp-ic">🖼</span>
+    <span class="bp-tx"><b id="bpTitle">ضع صورة خلفية</b><small id="bpSub">اضغط واختار صورة من الألبوم، والكلام يطلع فوكها</small></span>
+  </label>
   <div class="card">
     <h3><i>✎</i>النص</h3>
     <textarea id="txt">ليس كل من صمت *ضعيفا*،
@@ -102,7 +116,6 @@ details summary::-webkit-details-marker{display:none}
       <div class="sw" id="pal"></div>
     </div>
     <div id="photoBox" class="hide" style="margin-top:12px">
-      <div class="file"><label>اختر صورة الخلفية<input type="file" id="bgImg" accept="image/*"></label></div>
       <div class="row"><label>تغبيش الخلفية</label><input type="range" id="bgBlur" min="0" max="10" value="0"><output></output></div>
       <div class="row"><label>تعتيم</label><input type="range" id="bgDim" min="0" max="80" value="25"><output></output></div>
     </div>
@@ -295,7 +308,13 @@ function syncVis(){
   if(t){ vid.pause(); }
 }
 
-$('#bgImg').onchange = e=>{ const f=e.target.files[0]; if(!f) return; const im=new Image(); im.onload=()=>{bgImage=im;kick();}; im.src=URL.createObjectURL(f); };
+$('#bgImg').onchange = e=>{ const f=e.target.files[0]; if(!f) return; const url=URL.createObjectURL(f); const im=new Image();
+  im.onload=()=>{ bgImage=im; S.bgMode='photo'; save();
+    $('#bgMode').querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x.dataset.v==='photo')); syncVis();
+    const bp=$('#bigPick'); bp.classList.add('has'); bp.style.backgroundImage=`url(${url})`;
+    $('#bpTitle').textContent='تغيير صورة الخلفية'; $('#bpSub').textContent='التغبيش والتعتيم تحت بقسم الخلفية'; kick(); };
+  im.src=url; };
+$('#bgMode').querySelector('[data-v=photo]').addEventListener('click',()=>{ if(!bgImage) $('#bgImg').click(); });
 $('#musIn').onchange = e=>{ musicFile=e.target.files[0]||null; $('#musLbl').firstChild.textContent = musicFile ? '♪ '+musicFile.name : 'اختر ملف صوت، اختياري'; };
 $('#avIn').onchange = e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{
   const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=c.height=256; const x=c.getContext('2d');
