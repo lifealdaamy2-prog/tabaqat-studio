@@ -745,7 +745,75 @@ const BT709 = { primaries:'bt709', transfer:'bt709', matrix:'bt709', fullRange:f
 /* force BT.709 colour tags in the mp4 (avoids black Instagram stories) */
 function forceBt709(buf){ const u8=new Uint8Array(buf);
   for(let i=4;i+14<u8.length;i++){ if(u8[i]===0x63&&u8[i+1]===0x6F&&u8[i+2]===0x6C&&u8[i+3]===0x72&&u8[i+4]===0x6E&&u8[i+5]===0x63&&u8[i+6]===0x6C&&u8[i+7]===0x78){
-    u8[i+8]=0;u8[i+9]=1;u8[i+10]=0;u8[i+11]=1;u8[i+12]=0;u8[i+13]=1; } } return buf; }
+    u8[i+8]=0;u8[i+9]=1;u8[i+10]=0;u8[i+11]=1;u8[i+12]=0;u8[i+13]=1; } }
+  try{ patchAvcSps(u8); }catch(e){} return buf; }
+function spsToBt709(nal){
+  // nal includes header byte; strip emulation prevention
+  const rb = [];
+  for(let i = 1; i < nal.length; i++){
+    if(i >= 3 && nal[i] === 3 && nal[i-1] === 0 && nal[i-2] === 0 && i+1 < nal.length && nal[i+1] <= 3){ continue; }
+    rb.push(nal[i]);
+  }
+  let pos = 0;
+  const bit = ()=>{ const b = (rb[pos>>3] >> (7 - (pos&7))) & 1; pos++; return b; };
+  const u = n=>{ let v = 0; for(let i=0;i<n;i++) v = (v<<1) | bit(); return v; };
+  const ue = ()=>{ let z = 0; while(bit() === 0){ z++; if(z > 31) throw 0; } return (1<<z) - 1 + u(z); };
+  const se = ()=>{ const k = ue(); return (k & 1) ? (k+1)/2 : -k/2; };
+  try{
+    const profile = u(8); u(8); u(8); ue();
+    if([100,110,122,244,44,83,86,118,128,138,139,134,135].includes(profile)){
+      const cf = ue(); if(cf === 3) u(1);
+      ue(); ue(); u(1);
+      if(u(1)) return null; // scaling matrices, too rare to bother
+    }
+    ue();
+    const poc = ue();
+    if(poc === 0) ue();
+    else if(poc === 1){ u(1); se(); se(); const n = ue(); for(let i=0;i<n;i++) se(); }
+    ue(); u(1); ue(); ue();
+    if(!u(1)) u(1);
+    u(1);
+    if(u(1)){ ue(); ue(); ue(); ue(); }
+    if(!u(1)) return null;          // no VUI
+    if(u(1)){ if(u(8) === 255){ u(16); u(16); } }
+    if(u(1)) u(1);
+    if(!u(1)) return null;          // no video_signal_type
+    u(3); u(1);
+    if(!u(1)) return null;          // no colour description
+    const at = pos;
+    const set8 = (p, v)=>{ for(let i=0;i<8;i++){ const bp = p+i, by = bp>>3, sh = 7-(bp&7); const b = (v >> (7-i)) & 1; rb[by] = (rb[by] & ~(1<<sh)) | (b<<sh); } };
+    set8(at, 1); set8(at+8, 1); set8(at+16, 1);
+  }catch(e){ return null; }
+  // re-add emulation prevention
+  const out = [nal[0]]; let zeros = 0;
+  for(const b of rb){
+    if(zeros >= 2 && b <= 3){ out.push(3); zeros = 0; }
+    out.push(b);
+    zeros = (b === 0) ? zeros + 1 : 0;
+  }
+  return out.length === nal.length ? Uint8Array.from(out) : null;
+}
+function patchAvcSps(u8){
+  const idx = (()=>{ for(let i=4;i<u8.length-8;i++) if(u8[i]===0x61&&u8[i+1]===0x76&&u8[i+2]===0x63&&u8[i+3]===0x43) return i; return -1; })();
+  if(idx < 0) return;
+  let p = idx + 4 + 5;
+  const nSps = u8[p] & 0x1f; p++;
+  for(let k = 0; k < nSps; k++){
+    const len = (u8[p]<<8) | u8[p+1]; p += 2;
+    const orig = u8.slice(p, p+len);
+    const fixed = spsToBt709(orig);
+    if(fixed){
+      // replace every copy (avcC and any in-band SPS in the samples)
+      outer: for(let i = 0; i + len <= u8.length; i++){
+        for(let j = 0; j < len; j++) if(u8[i+j] !== orig[j]) continue outer;
+        u8.set(fixed, i); i += len - 1;
+      }
+    }
+    p += len;
+  }
+}
+
+
 
 /* ---------------- animated text MP4 ---------------- */
 async function decodeMusic(file, offset, dur, noFade){
