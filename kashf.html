@@ -125,6 +125,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div id="palWrap"><label>الألوان</label><div class="sw" id="pal"></div></div>
     <label class="pick hide" id="imgPick" style="margin-top:12px"><input id="imgFile" type="file" accept="image/*"><span>🖼</span><span id="imgName">اختر صورة الخلفية</span></label>
     <label class="pick hide" id="vidPick" style="margin-top:12px"><input id="vidFile" type="file" accept="video/*"><span>🎞</span><span id="vidName">اختر فيديو الخلفية</span></label>
+    <div id="vStartWrap" class="hide"><label>يبدأ فيديو الخلفية من ثانية</label>
+    <div class="row"><input id="vStart" type="range" min="0" max="60" step="0.5"><output></output></div></div>
+    <div id="blurWrap"><label>تغبيش الصورة أو الفيديو</label>
+    <div class="row"><input id="bgBlur" type="range" min="0" max="10" step="1"><output></output></div></div>
     <label>تعتيم الخلفية</label>
     <div class="row"><input id="dim" type="range" min="0" max="80" step="1"><output></output></div>
     <label>كثافة لوحة النص (في وضع كشف)</label>
@@ -134,6 +138,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <section>
     <h2><i>♪</i>الصوت</h2>
     <label class="pick" id="musPick"><input id="musFile" type="file" accept="audio/*,video/*"><span>🎵</span><span id="musName">اختر موسيقى (اختياري)</span></label>
+    <canvas id="wave" class="hide" height="92" style="width:100%;height:92px;border-radius:14px;background:#0d0d16;margin-top:10px;touch-action:none"></canvas>
+    <div class="hint" id="waveHint" style="display:none">المنطقة الملونة هي الجزء الذي سيُستخدم، اسحب على الموجة لتغيير بدايته</div>
     <label>بداية المقطع من الموسيقى (ثانية)</label>
     <div class="row"><input id="musOff" type="range" min="0" max="240" step="1"><output></output></div>
     <div class="hint">بدون موسيقى يؤخذ صوت فيديو الخلفية إن وُجد</div>
@@ -187,7 +193,7 @@ const SAMPLE = 'كنت أراسل [سلمان] كل ليلة منذ سنتين،
 const LS = 'kashf-v1';
 const S = Object.assign({
   txt:SAMPLE, kicker:'اعتراف', mode:'reveal', speed:100, fs:100, align:'right', font:'Readex Pro', clean:true,
-  size:'1080x1920', bg:'grad', pal:0, dim:30, panel:45, acc:'#ff4d8d',
+  size:'1080x1920', bg:'grad', pal:0, dim:30, bgBlur:0, vStart:0, panel:45, acc:'#ff4d8d',
   name:'د. كريم', tw:'@TheDrKarim', tg:'@DRKRE', verified:true, sig:true, av:null, musOff:0
 }, (()=>{ try{ return JSON.parse(localStorage.getItem(LS)) || {}; }catch(e){ return {}; } })());
 const save = ()=>{ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} };
@@ -282,7 +288,15 @@ const grain=document.createElement('canvas'); grain.width=grain.height=256;
 let grainPat=null;
 
 function cover(c,src,sw,sh){
-  const s=Math.max(W/sw,H/sh), dw=sw*s, dh=sh*s; c.drawImage(src,(W-dw)/2,(H-dh)/2,dw,dh);
+  const s=Math.max(W/sw,H/sh), dw=sw*s, dh=sh*s;
+  if(S.bgBlur>0){ /* blur by shrinking then enlarging, works on every browser */
+    const f=1+S.bgBlur*2.2, bw=Math.max(8,Math.round(W/f)), bh=Math.max(8,Math.round(H/f));
+    if(!cover.t) cover.t=document.createElement('canvas');
+    cover.t.width=bw; cover.t.height=bh; const tc=cover.t.getContext('2d'); tc.imageSmoothingQuality='high';
+    tc.drawImage(src,(W-dw)/2/f,(H-dh)/2/f,dw/f,dh/f);
+    c.imageSmoothingEnabled=true; c.drawImage(cover.t,0,0,W,H); return;
+  }
+  c.drawImage(src,(W-dw)/2,(H-dh)/2,dw,dh);
 }
 function drawBg(c,t,vf){
   const p=PALS[S.pal]||PALS[0];
@@ -487,7 +501,7 @@ function loop(ts){
 }
 function setPlay(on){
   playing=on; $('#play').textContent=on?'❚❚':'▶';
-  if(on){ if(tNow>=DUR-0.05) tNow=0; if(musicFile){ aud.currentTime=S.musOff+tNow; aud.play().catch(()=>{}); } if(S.bg==='vid'&&videoFile) pv.play().catch(()=>{}); }
+  if(on){ if(tNow>=DUR-0.05) tNow=0; if(musicFile){ aud.currentTime=S.musOff+tNow; aud.play().catch(()=>{}); } if(S.bg==='vid'&&videoFile){ pv.currentTime=S.vStart||0; pv.play().catch(()=>{}); } }
   else { aud.pause(); pv.pause(); }
 }
 $('#play').onclick=()=>setPlay(!playing);
@@ -512,7 +526,7 @@ function toggle(id,key,after){
   b.onclick=()=>{ S[key]=!S[key]; b.setAttribute('aria-pressed',S[key]); save(); after&&after(); dirty=true; };
 }
 function syncBg(){
-  $('#imgPick').classList.toggle('hide',S.bg!=='img'); $('#vidPick').classList.toggle('hide',S.bg!=='vid');
+  $('#imgPick').classList.toggle('hide',S.bg!=='img'); $('#vidPick').classList.toggle('hide',S.bg!=='vid'); $('#vStartWrap').classList.toggle('hide',S.bg!=='vid'); $('#blurWrap').classList.toggle('hide',S.bg==='grad');
   $('#palWrap').classList.toggle('hide',S.bg!=='grad');
   if(S.bg==='vid'&&videoFile&&playing) pv.play().catch(()=>{});
 }
@@ -521,7 +535,7 @@ $('#txt').value=S.txt; $('#txt').addEventListener('input',e=>{ S.txt=e.target.va
 $('#kicker').value=S.kicker; $('#kicker').addEventListener('input',e=>{ S.kicker=e.target.value; save(); dirty=true; });
 ['name','tw','tg'].forEach(id=>{ const el=$('#'+id); el.value=S[id]; el.addEventListener('input',()=>{ S[id]=el.value; save(); dirty=true; }); });
 $('#font').value=S.font; $('#font').addEventListener('change',e=>{ S.font=e.target.value; save(); LAYKEY=''; document.fonts.load(`700 40px "${S.font}"`).then(()=>{ LAYKEY=''; dirty=true; }); dirty=true; });
-bindVal('#speed','speed',true,rebuild); bindVal('#fs','fs',true); bindVal('#dim','dim',true); bindVal('#panel','panel',true); bindVal('#musOff','musOff',true,()=>{ if(playing&&musicFile) aud.currentTime=S.musOff+tNow; });
+bindVal('#speed','speed',true,rebuild); bindVal('#fs','fs',true); bindVal('#dim','dim',true); bindVal('#bgBlur','bgBlur',true); bindVal('#vStart','vStart',true); bindVal('#panel','panel',true); bindVal('#musOff','musOff',true,()=>{ if(playing&&musicFile) aud.currentTime=S.musOff+tNow; drawWave(); });
 toggle('#swClean','clean',rebuild); toggle('#swVer','verified'); toggle('#swSig','sig');
 
 const palEl=$('#pal');
@@ -537,9 +551,42 @@ ACCS.forEach(cl=>{ const b=document.createElement('button'); b.type='button'; b.
 applyAcc();
 
 $('#imgFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const im=new Image(); im.onload=()=>{ bgImg=im; dirty=true; }; im.src=URL.createObjectURL(f); $('#imgName').textContent=f.name; $('#imgPick').classList.add('has'); };
-$('#vidFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; videoFile=f; pv.src=URL.createObjectURL(f); pv.onloadeddata=()=>{ pv.currentTime=0.05; dirty=true; }; pv.onseeked=()=>{ dirty=true; }; $('#vidName').textContent=f.name; $('#vidPick').classList.add('has'); if(playing) pv.play().catch(()=>{}); };
-$('#musFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; musicFile=f; aud.src=URL.createObjectURL(f); $('#musName').textContent=f.name; $('#musPick').classList.add('has'); };
+$('#vidFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; videoFile=f; pv.src=URL.createObjectURL(f); pv.onloadeddata=()=>{ pv.currentTime=S.vStart||0.05; dirty=true; }; pv.onloadedmetadata=()=>{ $('#vStart').max=Math.max(1,Math.floor(pv.duration-1)); }; pv.onseeked=()=>{ dirty=true; }; $('#vidName').textContent=f.name; $('#vidPick').classList.add('has'); if(playing) pv.play().catch(()=>{}); };
+$('#musFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; musicFile=f; aud.src=URL.createObjectURL(f); loadWave(f); $('#musName').textContent=f.name; $('#musPick').classList.add('has'); };
 $('#avFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ S.av=rd.result; avatarImg=new Image(); avatarImg.onload=()=>{ $('#hdrAv').src=S.av; dirty=true; }; avatarImg.src=S.av; save(); }; rd.readAsDataURL(f); };
+
+/* ---------------- music waveform picker ---------------- */
+let waveBuf=null; const waveCv=$('#wave');
+async function loadWave(f){
+  waveBuf=null; waveCv.classList.add('hide'); $('#waveHint').style.display='none';
+  try{
+    const ab=await f.arrayBuffer(); const ac=new (window.AudioContext||window.webkitAudioContext)();
+    waveBuf=await new Promise((res,rej)=>ac.decodeAudioData(ab,res,rej)); ac.close&&ac.close();
+    $('#musOff').max=Math.max(1,Math.floor(waveBuf.duration-1));
+    waveCv.classList.remove('hide'); $('#waveHint').style.display='block'; drawWave();
+  }catch(e){ waveBuf=null; }
+}
+function drawWave(){
+  if(!waveBuf) return;
+  const cw=waveCv.clientWidth||320, dpr=Math.min(window.devicePixelRatio||1,2);
+  waveCv.width=cw*dpr; waveCv.height=92*dpr; const c=waveCv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+  const d=waveBuf.getChannelData(0), step=Math.max(1,Math.floor(d.length/cw)), mid=46, tot=waveBuf.duration;
+  const a=S.musOff/tot*cw, b=Math.min(cw,(S.musOff+DUR)/tot*cw);
+  c.clearRect(0,0,cw,92);
+  for(let i=0;i<cw;i++){ let mn=1,mx=-1; for(let j=0;j<step;j++){ const v=d[i*step+j]||0; if(v<mn)mn=v; if(v>mx)mx=v; }
+    c.fillStyle=(i>=a&&i<=b)?S.acc:'#3a3a52'; const h=Math.max(1.5,(mx-mn)*mid*0.9); c.fillRect(i,mid-h/2,1,h); }
+}
+function waveSet(ev){
+  if(!waveBuf) return; const r=waveCv.getBoundingClientRect();
+  const x=clamp(((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)/r.width,0,1);
+  S.musOff=Math.round(clamp(x*waveBuf.duration-DUR/2,0,Math.max(0,waveBuf.duration-1)));
+  const m=$('#musOff'); m.value=S.musOff; m.parentElement.querySelector('output').textContent=S.musOff; save();
+  if(playing&&musicFile) aud.currentTime=S.musOff+tNow; drawWave();
+}
+let waveDrag=false;
+waveCv.addEventListener('pointerdown',e=>{ waveDrag=true; waveCv.setPointerCapture(e.pointerId); waveSet(e); });
+waveCv.addEventListener('pointermove',e=>{ if(waveDrag) waveSet(e); });
+waveCv.addEventListener('pointerup',()=>{ waveDrag=false; });
 
 /* ---------------- status / delivery ---------------- */
 function status(s){ $('#status').textContent=s||''; }
@@ -666,7 +713,7 @@ async function openFrames(MB){
   await reset();
   return {
     async get(t){
-      const m=vdur>0.2?t%vdur:0; if(m<last-0.01) await reset(); last=m;
+      const vs0=Math.min(S.vStart||0,Math.max(0,vdur-0.5)), span=vdur-vs0, m=vs0+(span>0.2?t%span:0); if(m<last-0.01) await reset(); last=m;
       const src=first+m;
       while(next && next.timestamp<=src+0.0005){ if(cur) cur.close(); cur=next; const r=await it.next(); next=r.done?null:r.value; }
       if(cur){ if(fc.width!==cur.displayWidth||fc.height!==cur.displayHeight){ fc.width=cur.displayWidth; fc.height=cur.displayHeight; } cur.draw(fx,0,0); }
