@@ -66,6 +66,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .result a{display:inline-block;margin-top:8px;color:var(--acc);font-weight:600}
 .hide{display:none!important}
 #pv{position:fixed;left:-9999px;width:2px;height:2px;opacity:0}
+/* nothing may widen the page on a phone */
+html,body{max-width:100%;overflow-x:hidden;overflow-x:clip}
+body{overflow-wrap:anywhere}
+.pick>span,.file label,.row>*,.grid2>*{min-width:0}
+.grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 </style>
 </head>
 <body>
@@ -561,22 +566,31 @@ $('#vidFile').onchange=e=>{ const f=e.target.files[0]; if(f) setVideo(f); };
 function setMusic(f,name){ musicFile=f; aud.src=URL.createObjectURL(f); loadWave(f); $('#musName').textContent=name||f.name; $('#musPick').classList.add('has'); }
 $('#musFile').onchange=e=>{ const f=e.target.files[0]; if(f) setMusic(f); };
 const DL_API='https://ig-manager.tailb8ca10.ts.net/dl';
+// fetch that gives up after ms and tries again when the connection drops
+async function netTry(url,opt,tries,ms){
+  for(let i=1;;i++){
+    const ac=new AbortController(), t=setTimeout(()=>ac.abort(),ms);
+    try{ const r=await fetch(url,{...opt,signal:ac.signal}); clearTimeout(t); return r; }
+    catch(e){ clearTimeout(t); if(i>=tries) throw new TypeError('net'); await new Promise(z=>setTimeout(z,1200)); }
+  }
+}
 // pulls a link through the download server and returns {file,title}
 async function pullLink(text,videoOnly){
   const m=text.match(/https?:\/\/\S+/); if(!m) throw new Error('الصق الرابط أولا');
   let k=null; try{ k=localStorage.getItem('dl_key'); }catch(e){}
   if(!k){ k=(prompt('اكتب مفتاح التحميل')||'').trim(); if(!k) throw new Error('يحتاج مفتاح التحميل'); try{ localStorage.setItem('dl_key',k); }catch(e){} }
   try{
+    await netTry(DL_API+'/health',{cache:'no-store'},4,12000);
     const r=await fetch(DL_API+'/api/fetch',{method:'POST',headers:{'Content-Type':'application/json','X-Key':k},body:JSON.stringify({url:m[0]})});
     const d=await r.json().catch(()=>({}));
     if(r.status===401){ try{ localStorage.setItem('dl_key',''); }catch(e){} throw new Error('المفتاح غير صحيح'); }
     if(!r.ok||!d.items||!d.items.length) throw new Error(d.error||'تعذر السحب');
     const it=videoOnly?d.items.find(x=>/\.(mp4|mov|webm|m4v)$/i.test(x.file||'')):d.items[0];
     if(!it) throw new Error('لا يوجد فيديو في هذا الرابط');
-    const f=await fetch(it.url); if(!f.ok) throw new Error('تعذر تنزيل الملف من السيرفر');
+    const f=await netTry(it.url,{},3,30000); if(!f.ok) throw new Error('تعذر تنزيل الملف من السيرفر');
     const blob=await f.blob();
     return {file:new File([blob],it.file||'link.mp4',{type:blob.type||'video/mp4'}),title:it.title||it.file||'فيديو'};
-  }catch(e){ throw e instanceof TypeError?new Error('تعذر الاتصال بالسيرفر'):e; }
+  }catch(e){ throw e instanceof TypeError?new Error('الهاتف لا يصل إلى السيرفر، أطفئ VPN أو بدّل بين الواي فاي وبيانات الشريحة ثم أعد المحاولة'):e; }
 }
 async function pullInto(btn,input,videoOnly,wait,done,set){
   const msg=t=>{ btn.parentElement.nextElementSibling.textContent=t; };
