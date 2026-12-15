@@ -518,6 +518,51 @@ function identity(c, xRight, yTop, u, light){
   c.direction='rtl';
   return r*2;
 }
+/* video layouts: big identity pill that hugs its content, centred on cx. height = u*PILL_H */
+const PILL_H=3.8, CAPS_H=2;
+function idPill(c, cx, y, u, t){
+  const nameF=`900 ${u*1.25}px Alexandria`, userF=`600 ${u*0.8}px "Readex Pro"`, user='@'+S.user.replace(/^@/,'');
+  c.save(); c.direction='rtl';
+  c.font=nameF; const nw=c.measureText(S.name).width; c.font=userF; const uw=c.measureText(user).width;
+  const r=u*1.4, pad=u*0.5, gap=u*0.6, tail=u*1.5, h=u*PILL_H;
+  const w=pad+r*2+gap+Math.max(nw+u*1.35, uw)+tail, k=Math.min(1,(W-u*1.6)/w);
+  c.translate(cx,y+h/2); c.scale(k,k); c.translate(-cx,-y-h/2);
+  const x=cx-w/2;
+  c.restore(); glassPanel(c, cx-w*k/2, y+h/2-h*k/2, w*k, h*k, h*k/2, 'smoke', S.vTint, 6, null);
+  c.save(); c.translate(cx,y+h/2); c.scale(k,k); c.translate(-cx,-y-h/2);
+  avatar(c, x+w-pad-r, y+h/2, r, true);
+  const tx=x+w-pad-r*2-gap;
+  c.direction='rtl'; c.textAlign='right'; c.textBaseline='alphabetic'; c.fillStyle='#fff';
+  c.shadowColor='rgba(0,0,0,.45)'; c.shadowBlur=u*0.25;
+  c.font=nameF; c.fillText(S.name, tx, y+h*0.45);
+  c.direction='ltr'; c.font=userF; c.fillStyle='rgba(255,255,255,.9)'; c.fillText(user, tx, y+h*0.83);
+  c.shadowColor='transparent'; badge(c, tx-nw-u*0.75, y+h*0.335, u*0.48);
+  c.fillStyle=S.acc; c.beginPath(); c.arc(x+u*0.95, y+h/2, u*0.22*(0.8+0.2*Math.sin(t*4)), 0, 7); c.fill();
+  c.restore();
+}
+/* telegram (filled, leads) and X (dark) capsules, centred on cx,cy. height = u*2 */
+function capsules(c, cx, cy, u){
+  c.save(); c.direction='ltr'; c.textAlign='left'; c.textBaseline='middle';
+  const h=u*CAPS_H, ic=u*1.3, pl=u*0.35, gp=u*0.35, pr=u*0.75, mid=u*0.55;
+  const tf=`700 ${u*0.92}px "Readex Pro"`, xf=`600 ${u*0.72}px "Readex Pro"`;
+  c.font=tf; const a=pl+ic+gp+c.measureText(S.tg).width+pr; c.font=xf; const b=pl+ic+gp+c.measureText(S.tw).width+pr;
+  const total=a+mid+b, k=Math.min(1,(W-u*1.6)/total);
+  c.translate(cx,cy); c.scale(k,k);
+  let x=-total/2;
+  c.save(); c.shadowColor='rgba(34,158,217,.45)'; c.shadowBlur=u*0.8; c.shadowOffsetY=u*0.15;
+  let g=c.createLinearGradient(x,-h/2,x+a,h/2); g.addColorStop(0,'#37b6f1'); g.addColorStop(1,'#1c86c7');
+  rr(c,x,-h/2,a,h,h/2); c.fillStyle=g; c.fill(); c.restore();
+  rr(c,x+1.5,-h/2+1.5,a-3,h-3,h/2-1.5); c.strokeStyle='rgba(255,255,255,.35)'; c.lineWidth=2.5; c.stroke();
+  // white disc with the plane in telegram blue
+  const ix=x+pl+ic/2; c.fillStyle='#fff'; c.beginPath(); c.arc(ix,0,ic/2,0,7); c.fill();
+  c.save(); c.translate(ix-ic*0.02,0); c.scale(1.12,1.12); c.fillStyle='#229ed9'; c.beginPath(); c.moveTo(-ic*0.26,0); c.lineTo(ic*0.26,-ic*0.2); c.lineTo(ic*0.14,ic*0.24); c.lineTo(ic*0.02,ic*0.08); c.lineTo(-ic*0.06,ic*0.18); c.lineTo(-ic*0.04,ic*0.04); c.closePath(); c.fill(); c.restore();
+  c.font=tf; c.fillStyle='#fff'; c.fillText(S.tg, x+pl+ic+gp, u*0.04);
+  x+=a+mid;
+  rr(c,x,-h/2,b,h,h/2); c.fillStyle='rgba(8,6,16,.62)'; c.fill();
+  rr(c,x+1.5,-h/2+1.5,b-3,h-3,h/2-1.5); c.strokeStyle='rgba(255,255,255,.3)'; c.lineWidth=2.5; c.stroke();
+  xIcon(c, x+pl+ic/2, 0, ic, '#000'); c.font=xf; c.fillStyle='#fff'; c.fillText(S.tw, x+pl+ic+gp, u*0.04);
+  c.restore();
+}
 function handles(c, cx, y, u, light){
   const col = light ? 'rgba(20,17,31,.75)' : 'rgba(255,255,255,.85)';
   c.font = `600 ${u*0.5}px "Readex Pro"`; c.textBaseline='middle'; c.direction='ltr'; c.textAlign='left';
@@ -651,6 +696,7 @@ function renderText(t, prog){
 // src: drawable (video element or canvas), sw/sh its size, t seconds
 function renderVideo(src, sw, sh, t){
   const c = ctx; const u = Math.min(W,H)/18; const has = src && sw;
+  const tall = H/W>1.5, su = tall ? u : u*0.72;   // signature unit: smaller on 4:5 and 1:1 so the video keeps its room
   // background: blurred copy of the video
   bgc.fillStyle='#000'; bgc.fillRect(0,0,W,H);
   if(has){ cover(bgc, src, sw, sh, 0,0,W,H, 1.15); }
@@ -669,12 +715,9 @@ function renderVideo(src, sw, sh, t){
       glassPanel(c, u*1.2, ty, W-u*2.4, th, u*0.9, 'clear', S.vTint, 6, null);
       drawLines(c,L,font,weight,u*2.2,ty+u*0.7,W-u*4.4,'center','#fff',null);
     }
-    const ph = u*3.6, py = H - ph - u*1.6;
-    glassPanel(c, u*1.2, py, W-u*2.4, ph, ph/2.4, 'smoke', S.vTint, 6, null);
-    identity(c, W-u*2.2, py+u*0.55, u*0.95, false);
-    c.save(); c.font=`600 ${u*0.46}px "Readex Pro"`; c.textBaseline='middle'; c.direction='ltr'; c.textAlign='left';
-    tgIcon(c,u*2.6,py+ph*0.32,u*0.7,'#2aabee'); c.fillStyle='#fff'; c.fillText(S.tg,u*3.15,py+ph*0.32);
-    xIcon(c,u*2.6,py+ph*0.68,u*0.7,'#111'); c.fillText(S.tw,u*3.15,py+ph*0.68); c.restore();
+    const by = H - u*1.5 - su*CAPS_H/2;
+    idPill(c, W/2, by - su*CAPS_H/2 - u*0.6 - su*PILL_H, su, t);
+    capsules(c, W/2, by, su);
     drawGrain(c); return;
   }
 
@@ -688,33 +731,28 @@ function renderVideo(src, sw, sh, t){
   if(hasTitle){ titleL = fitText(c,tokens,font,weight,titleW,H*0.2,u*1.15*S.vFs/100); titleH = titleL.lines.length*titleL.lh; }
 
   if(S.vLayout==='cinema'){
-    const vw = W, vh = has ? Math.min(H*0.5, W*sh/sw) : W*9/16; const vy = (H-vh)/2 + u*0.6;
+    const vw = W, vh = has ? Math.min(H*(tall?0.5:0.42), W*sh/sw) : W*9/16; const vy = (H-vh)/2 + u*0.6;
     c.save(); c.shadowColor='rgba(0,0,0,.6)'; c.shadowBlur=u*1.5; c.fillStyle='#000'; c.fillRect(0,vy,vw,vh); c.restore();
     if(has){ c.save(); c.beginPath(); c.rect(0,vy,vw,vh); c.clip(); cover(c,src,sw,sh,0,vy,vw,vh); c.restore(); }
     // thin accent lines
     c.fillStyle=hexA(S.acc,.9); c.fillRect(0,vy-3,W,3); c.fillRect(0,vy+vh,W,3);
     if(titleL) drawLines(c,titleL,font,weight,u*2.2, vy - titleH - u*1.2, titleW,'center','#fff',null);
-    const iy = vy + vh + u*1.2;
-    const ph = u*2.6; glassPanel(c, W/2-u*7, iy, u*14, ph, ph/2, 'clear', S.vTint, 6, null);
-    identity(c, W/2+u*6.2, iy+u*0.35, u*0.95, false);
-    handles(c, W/2, H - u*1.6, u*0.95, false);
+    const low = H - vy - vh, stack = u*(PILL_H+0.6+CAPS_H), k = Math.min(1, (low-u*0.8)/stack), iy = vy + vh + Math.min(u*1.2, (low-stack*k)/2);
+    c.save(); c.translate(W/2,iy); c.scale(k,k); c.translate(-W/2,-iy);
+    idPill(c, W/2, iy, u, t); capsules(c, W/2, iy + u*(PILL_H+0.6+CAPS_H/2), u); c.restore();
     drawGrain(c); return;
   }
 
   // float: rounded video card
-  const headH = u*2.6;
-  const footH = u*1.4;
+  const headH = su*PILL_H;
+  const footH = su*CAPS_H;
   const avail = H - u*2.4 - headH - u*0.8 - (titleL? titleH + u*2.2 : 0) - footH - u*0.8;
   let vw = W - u*2.4, vh = has ? vw*sh/sw : vw*16/9;
   if(vh > avail){ vh = avail; vw = has ? Math.min(W-u*2.4, vh*sw/sh) : vw; }
   const total = headH + u*0.8 + vh + (titleL? titleH + u*2.2 : 0) + footH + u*0.8;
   let y = (H-total)/2;
   // header pill
-  const pw = Math.min(W-u*2.4, u*13);
-  glassPanel(c, (W-pw)/2, y, pw, headH, headH/2, 'clear', S.vTint, 6, null);
-  identity(c, (W+pw)/2 - u*0.45, y+u*0.4, u*0.95, false);
-  // live dot
-  c.fillStyle=S.acc; c.beginPath(); c.arc((W-pw)/2+u*1.1, y+headH/2, u*0.22*(0.8+0.2*Math.sin(t*4)), 0, 7); c.fill();
+  idPill(c, W/2, y, su, t);
   y += headH + u*0.8;
   const vx = (W-vw)/2, rad = u*1.0;
   glassPanel(c, vx-u*0.35, y-u*0.35, vw+u*0.7, vh+u*0.7, rad+u*0.3, 'clear', S.vTint, 6, null);
@@ -729,7 +767,7 @@ function renderVideo(src, sw, sh, t){
     drawLines(c,titleL,font,weight,u*2.2,y+u*0.6,titleW,'center','#fff',null);
     y += tbh;
   }
-  handles(c, W/2, y + u*0.8 + footH/2, u*0.95, false);
+  capsules(c, W/2, y + u*0.8 + footH/2, su);
   drawGrain(c);
 }
 
@@ -1033,7 +1071,7 @@ async function convertVideo(MB, mode){
 /* ---------------- start ---------------- */
 document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.m===S.mode));
 syncVis(); resize();
-document.fonts.load('800 40px Alexandria').then(()=>document.fonts.load('600 40px "Readex Pro"')).finally(()=>{ kick(); });
+Promise.all(['900 40px Alexandria','800 40px Alexandria','700 40px "Readex Pro"','600 40px "Readex Pro"'].map(f=>document.fonts.load(f,'د. كريم @DRKRE'))).finally(()=>{ kick(); });
 requestAnimationFrame(loop);
 </script>
 </body>
