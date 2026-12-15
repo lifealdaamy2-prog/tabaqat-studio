@@ -125,6 +125,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div id="palWrap"><label>الألوان</label><div class="sw" id="pal"></div></div>
     <label class="pick hide" id="imgPick" style="margin-top:12px"><input id="imgFile" type="file" accept="image/*"><span>🖼</span><span id="imgName">اختر صورة الخلفية</span></label>
     <label class="pick hide" id="vidPick" style="margin-top:12px"><input id="vidFile" type="file" accept="video/*"><span>🎞</span><span id="vidName">اختر فيديو الخلفية</span></label>
+    <div id="vLinkWrap" class="hide"><label>أو الصق رابط فيديو من إنستغرام أو X</label>
+    <div class="row"><input id="vUrl" type="text" dir="ltr" placeholder="https://..."><button class="chip" id="vGo" type="button" style="flex:none;min-width:84px">سحب</button></div><div class="status"></div></div>
     <div id="vStartWrap" class="hide"><label>يبدأ فيديو الخلفية من ثانية</label>
     <div class="row"><input id="vStart" type="range" min="0" max="60" step="0.5"><output></output></div></div>
     <div id="blurWrap"><label>تغبيش الصورة أو الفيديو</label>
@@ -138,7 +140,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <section>
     <h2><i>♪</i>الصوت</h2>
     <label>رابط يوتيوب أو أي رابط فيه صوت</label>
-    <div class="row"><input id="ytUrl" type="text" dir="ltr" placeholder="https://youtu.be/..."><button class="chip" id="ytGo" type="button" style="flex:none;min-width:84px">سحب</button></div>
+    <div class="row"><input id="ytUrl" type="text" dir="ltr" placeholder="https://youtu.be/..."><button class="chip" id="ytGo" type="button" style="flex:none;min-width:84px">سحب</button></div><div class="status"></div>
     <div class="hint">يُسحب الصوت من سيرفرك فور الضغط، ثم تختار المقطع من الموجة، وعند التصدير يكون الملف جاهزا عندك</div>
     <label class="pick" id="musPick"><input id="musFile" type="file" accept="audio/*,video/*"><span>🎵</span><span id="musName">اختر موسيقى (اختياري)</span></label>
     <canvas id="wave" class="hide" height="92" style="width:100%;height:92px;border-radius:14px;background:#0d0d16;margin-top:10px;touch-action:none"></canvas>
@@ -529,7 +531,7 @@ function toggle(id,key,after){
   b.onclick=()=>{ S[key]=!S[key]; b.setAttribute('aria-pressed',S[key]); save(); after&&after(); dirty=true; };
 }
 function syncBg(){
-  $('#imgPick').classList.toggle('hide',S.bg!=='img'); $('#vidPick').classList.toggle('hide',S.bg!=='vid'); $('#vStartWrap').classList.toggle('hide',S.bg!=='vid'); $('#blurWrap').classList.toggle('hide',S.bg==='grad');
+  $('#imgPick').classList.toggle('hide',S.bg!=='img'); $('#vidPick').classList.toggle('hide',S.bg!=='vid'); $('#vLinkWrap').classList.toggle('hide',S.bg!=='vid'); $('#vStartWrap').classList.toggle('hide',S.bg!=='vid'); $('#blurWrap').classList.toggle('hide',S.bg==='grad');
   $('#palWrap').classList.toggle('hide',S.bg!=='grad');
   if(S.bg==='vid'&&videoFile&&playing) pv.play().catch(()=>{});
 }
@@ -554,26 +556,37 @@ ACCS.forEach(cl=>{ const b=document.createElement('button'); b.type='button'; b.
 applyAcc();
 
 $('#imgFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const im=new Image(); im.onload=()=>{ bgImg=im; dirty=true; }; im.src=URL.createObjectURL(f); $('#imgName').textContent=f.name; $('#imgPick').classList.add('has'); };
-$('#vidFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; videoFile=f; pv.src=URL.createObjectURL(f); pv.onloadeddata=()=>{ pv.currentTime=S.vStart||0.05; dirty=true; }; pv.onloadedmetadata=()=>{ $('#vStart').max=Math.max(1,Math.floor(pv.duration-1)); }; pv.onseeked=()=>{ dirty=true; }; $('#vidName').textContent=f.name; $('#vidPick').classList.add('has'); if(playing) pv.play().catch(()=>{}); };
+function setVideo(f,name){ videoFile=f; pv.src=URL.createObjectURL(f); pv.onloadeddata=()=>{ pv.currentTime=S.vStart||0.05; dirty=true; }; pv.onloadedmetadata=()=>{ $('#vStart').max=Math.max(1,Math.floor(pv.duration-1)); }; pv.onseeked=()=>{ dirty=true; }; $('#vidName').textContent=name||f.name; $('#vidPick').classList.add('has'); if(playing) pv.play().catch(()=>{}); }
+$('#vidFile').onchange=e=>{ const f=e.target.files[0]; if(f) setVideo(f); };
 function setMusic(f,name){ musicFile=f; aud.src=URL.createObjectURL(f); loadWave(f); $('#musName').textContent=name||f.name; $('#musPick').classList.add('has'); }
 $('#musFile').onchange=e=>{ const f=e.target.files[0]; if(f) setMusic(f); };
 const DL_API='https://ig-manager.tailb8ca10.ts.net/dl';
-$('#ytGo').onclick=async()=>{
-  const m=$('#ytUrl').value.match(/https?:\/\/\S+/); if(!m){ status('الصق الرابط أولا'); return; }
+// pulls a link through the download server and returns {file,title}
+async function pullLink(text,videoOnly){
+  const m=text.match(/https?:\/\/\S+/); if(!m) throw new Error('الصق الرابط أولا');
   let k=null; try{ k=localStorage.getItem('dl_key'); }catch(e){}
-  if(!k){ k=(prompt('اكتب مفتاح التحميل')||'').trim(); if(!k) return; try{ localStorage.setItem('dl_key',k); }catch(e){} }
-  const b=$('#ytGo'); b.disabled=true; status('يسحب الصوت من الرابط، قد ياخذ دقيقة...'); bar(0.3);
+  if(!k){ k=(prompt('اكتب مفتاح التحميل')||'').trim(); if(!k) throw new Error('يحتاج مفتاح التحميل'); try{ localStorage.setItem('dl_key',k); }catch(e){} }
   try{
     const r=await fetch(DL_API+'/api/fetch',{method:'POST',headers:{'Content-Type':'application/json','X-Key':k},body:JSON.stringify({url:m[0]})});
     const d=await r.json().catch(()=>({}));
     if(r.status===401){ try{ localStorage.setItem('dl_key',''); }catch(e){} throw new Error('المفتاح غير صحيح'); }
     if(!r.ok||!d.items||!d.items.length) throw new Error(d.error||'تعذر السحب');
-    const it=d.items[0]; const blob=await (await fetch(it.url)).blob();
-    setMusic(new File([blob],it.file||'link.mp4',{type:blob.type||'video/mp4'}), it.title||it.file);
-    status('تم سحب الصوت ✦ اختر المقطع من الموجة');
-  }catch(e){ status(e.message==='Failed to fetch'?'تعذر الاتصال بالسيرفر':e.message); }
-  finally{ b.disabled=false; setTimeout(()=>bar(null),800); }
-};
+    const it=videoOnly?d.items.find(x=>/\.(mp4|mov|webm|m4v)$/i.test(x.file||'')):d.items[0];
+    if(!it) throw new Error('لا يوجد فيديو في هذا الرابط');
+    const f=await fetch(it.url); if(!f.ok) throw new Error('تعذر تنزيل الملف من السيرفر');
+    const blob=await f.blob();
+    return {file:new File([blob],it.file||'link.mp4',{type:blob.type||'video/mp4'}),title:it.title||it.file||'فيديو'};
+  }catch(e){ throw e instanceof TypeError?new Error('تعذر الاتصال بالسيرفر'):e; }
+}
+async function pullInto(btn,input,videoOnly,wait,done,set){
+  const msg=t=>{ btn.parentElement.nextElementSibling.textContent=t; };
+  btn.disabled=true; msg(wait);
+  try{ const r=await pullLink(input.value,videoOnly); set(r.file,r.title); msg(done); }
+  catch(e){ msg(e.message); }
+  finally{ btn.disabled=false; }
+}
+$('#ytGo').onclick=()=>pullInto($('#ytGo'),$('#ytUrl'),false,'يسحب الصوت من الرابط، قد ياخذ دقيقة...','تم سحب الصوت ✦ اختر المقطع من الموجة',setMusic);
+$('#vGo').onclick=()=>pullInto($('#vGo'),$('#vUrl'),true,'يسحب الفيديو من الرابط، قد ياخذ دقيقة...','الفيديو صار خلفية ✦',setVideo);
 $('#avFile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ S.av=rd.result; avatarImg=new Image(); avatarImg.onload=()=>{ $('#hdrAv').src=S.av; dirty=true; }; avatarImg.src=S.av; save(); }; rd.readAsDataURL(f); };
 
 /* ---------------- music waveform picker ---------------- */

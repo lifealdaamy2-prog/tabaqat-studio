@@ -165,6 +165,8 @@ details summary::-webkit-details-marker{display:none}
   <div class="card">
     <h3><i>▶</i>الفيديو</h3>
     <div class="file"><label id="vidLbl">اختر فيديو من الألبوم<input type="file" id="vidIn" accept="video/*"></label></div>
+    <div class="row"><input type="text" id="vUrl" dir="ltr" placeholder="أو الصق رابط إنستغرام أو X" style="flex:1;min-width:0"><button class="chip" id="vGo" type="button" style="flex:none">سحب</button></div>
+    <div id="vMsg" style="font-size:13px;opacity:.8;min-height:18px"></div>
     <video id="vid" playsinline muted loop class="hide"></video>
     <div class="btns"><button class="go alt" id="playBtn" style="padding:11px">تشغيل المعاينة بالصوت</button></div>
   </div>
@@ -322,11 +324,37 @@ $('#avIn').onchange = e=>{ const f=e.target.files[0]; if(!f) return; const r=new
     S.av=c.toDataURL('image/jpeg',.9); save(); avatarImg=new Image(); avatarImg.onload=()=>{$('#hdrAv').src=S.av;kick();}; avatarImg.src=S.av; }; im.src=r.result; }; r.readAsDataURL(f); };
 $('#avReset').onclick = ()=>{ S.av=null; save(); avatarImg=new Image(); avatarImg.onload=()=>{$('#hdrAv').src=AV_DEFAULT;kick();}; avatarImg.src=AV_DEFAULT; };
 
-$('#vidIn').onchange = e=>{ const f=e.target.files[0]; if(!f) return; videoFile=f;
+function setVideo(f,name){ videoFile=f;
   vid.src=URL.createObjectURL(f); vid.muted=true; vid.play().catch(()=>{});
-  $('#vidLbl').firstChild.textContent='▶ '+f.name;
+  $('#vidLbl').firstChild.textContent='▶ '+(name||f.name);
   vid.onloadedmetadata=()=>{ const d=vid.duration||0; ['#tStart','#tEnd'].forEach(id=>{$(id).max=d.toFixed(1);});
     $('#tStart').value=0; $('#tEnd').value=d.toFixed(1); trimOut(); };
+}
+$('#vidIn').onchange = e=>{ const f=e.target.files[0]; if(f) setVideo(f); };
+const DL_API='https://ig-manager.tailb8ca10.ts.net/dl';
+// pulls a link through the download server and returns {file,title}
+async function pullLink(text,videoOnly){
+  const m=text.match(/https?:\/\/\S+/); if(!m) throw new Error('الصق الرابط أولا');
+  let k=null; try{ k=localStorage.getItem('dl_key'); }catch(e){}
+  if(!k){ k=(prompt('اكتب مفتاح التحميل')||'').trim(); if(!k) throw new Error('يحتاج مفتاح التحميل'); try{ localStorage.setItem('dl_key',k); }catch(e){} }
+  try{
+    const r=await fetch(DL_API+'/api/fetch',{method:'POST',headers:{'Content-Type':'application/json','X-Key':k},body:JSON.stringify({url:m[0]})});
+    const d=await r.json().catch(()=>({}));
+    if(r.status===401){ try{ localStorage.setItem('dl_key',''); }catch(e){} throw new Error('المفتاح غير صحيح'); }
+    if(!r.ok||!d.items||!d.items.length) throw new Error(d.error||'تعذر السحب');
+    const it=videoOnly?d.items.find(x=>/\.(mp4|mov|webm|m4v)$/i.test(x.file||'')):d.items[0];
+    if(!it) throw new Error('لا يوجد فيديو في هذا الرابط');
+    const f=await fetch(it.url); if(!f.ok) throw new Error('تعذر تنزيل الملف من السيرفر');
+    const blob=await f.blob();
+    return {file:new File([blob],it.file||'link.mp4',{type:blob.type||'video/mp4'}),title:it.title||it.file||'فيديو'};
+  }catch(e){ throw e instanceof TypeError?new Error('تعذر الاتصال بالسيرفر'):e; }
+}
+$('#vGo').onclick = async ()=>{
+  const b=$('#vGo'), msg=t=>{ $('#vMsg').textContent=t; };
+  b.disabled=true; msg('يسحب الفيديو من الرابط، قد ياخذ دقيقة...');
+  try{ const r=await pullLink($('#vUrl').value,true); setVideo(r.file,r.title); msg('الفيديو جاهز ✦'); }
+  catch(e){ msg(e.message); }
+  finally{ b.disabled=false; }
 };
 function trimOut(){ $('#tStart').nextElementSibling.textContent=(+$('#tStart').value).toFixed(1); $('#tEnd').nextElementSibling.textContent=(+$('#tEnd').value).toFixed(1); }
 ['#tStart','#tEnd'].forEach(id=>$(id).addEventListener('input',()=>{ trimOut(); if(vid.duration) vid.currentTime=+$('#tStart').value; }));
