@@ -196,6 +196,7 @@ body{overflow-wrap:anywhere}
     </div>
     <textarea id="vTitle" style="min-height:70px;margin-top:10px" placeholder="عنوان فوق الفيديو، اختياري">هل تملك *الجرأة* أن تقول الحقيقة؟</textarea>
     <div class="row"><label>الشفافية</label><input type="range" id="vTint" min="0" max="100" value="30"><output></output></div>
+    <div class="row"><label>تظليل الفيديو</label><input type="range" id="vDim" min="0" max="60" value="15"><output></output></div>
     <div class="row"><label>حجم العنوان</label><input type="range" id="vFs" min="60" max="140" value="100"><output></output></div>
     <div class="row"><label>بداية القص</label><input type="range" id="tStart" min="0" max="100" value="0" step="0.1"><output></output></div>
     <div class="row"><label>نهاية القص</label><input type="range" id="tEnd" min="0" max="100" value="100" step="0.1"><output></output></div>
@@ -261,7 +262,7 @@ const S = Object.assign({
   mode:'text', txt:$('#txt').value, kicker:'', bgMode:'aurora', pal:0, bgBlur:0, bgDim:25,
   glass:'clear', tint:35, blur:7, fs:100, font:'Readex Pro', align:'right', size:'1080x1350', anim:'words',
   acc:'#ff4d8d', name:'د. كريم', user:'TheDrKarim', tg:'@DRKRE', tw:'@TheDrKarim', av:null,
-  vLayout:'float', vSize:'1080x1920', vFont:'Alexandria', vTitle:$('#vTitle').value, vTint:30, vFs:100,
+  vLayout:'float', vSize:'1080x1920', vFont:'Alexandria', vTitle:$('#vTitle').value, vTint:30, vDim:15, vFs:100,
   dur:10, musOff:0
 }, (()=>{ try{ return JSON.parse(localStorage.getItem(LS)) || {}; }catch(e){ return {}; } })());
 const save = ()=>{ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} };
@@ -287,7 +288,7 @@ function bindVal(id, key, num){
 }
 chips('#bgMode','bgMode', syncVis); chips('#glass','glass'); chips('#vLayout','vLayout');
 ['#txt:txt','#kicker:kicker','#font:font','#align:align','#size:size','#anim:anim','#vSize:vSize','#vFont:vFont','#vTitle:vTitle','#name:name','#user:user','#tg:tg','#tw:tw'].forEach(p=>{const [i,k]=p.split(':');bindVal(i,k,false);});
-['#bgBlur:bgBlur','#bgDim:bgDim','#tint:tint','#blur:blur','#fs:fs','#vTint:vTint','#vFs:vFs','#dur:dur','#musOff:musOff'].forEach(p=>{const [i,k]=p.split(':');bindVal(i,k,true);});
+['#bgBlur:bgBlur','#bgDim:bgDim','#tint:tint','#blur:blur','#fs:fs','#vTint:vTint','#vDim:vDim','#vFs:vFs','#dur:dur','#musOff:musOff'].forEach(p=>{const [i,k]=p.split(':');bindVal(i,k,true);});
 $('#size').addEventListener('change', resize); $('#vSize').addEventListener('change', resize);
 
 const palEl = $('#pal');
@@ -675,6 +676,8 @@ function renderText(t, prog){
 
 /* ---------------- VIDEO RENDER ---------------- */
 // src: drawable (video element or canvas), sw/sh its size, t seconds
+/* video dimming: a black veil over the video frame only, S.vDim percent */
+function dimVideo(c,x,y,w,h){ const a=(+S.vDim||0)/100; if(a<=0) return; c.fillStyle=`rgba(0,0,0,${a})`; c.fillRect(x,y,w,h); }
 function renderVideo(src, sw, sh, t){
   const c = ctx; const u = Math.min(W,H)/18; const has = src && sw;
   // background: blurred copy of the video
@@ -686,7 +689,7 @@ function renderVideo(src, sw, sh, t){
   const font = S.vFont, weight = 800;
 
   if(S.vLayout==='full'){
-    if(has) cover(c, src, sw, sh, 0,0,W,H); else c.drawImage(bgCan,0,0);
+    if(has){ cover(c, src, sw, sh, 0,0,W,H); dimVideo(c,0,0,W,H); } else c.drawImage(bgCan,0,0);
     const g=c.createLinearGradient(0,H*0.55,0,H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.65)'); c.fillStyle=g; c.fillRect(0,H*0.55,W,H*0.45);
     bgc.drawImage(cv,0,0);
     if(hasTitle){
@@ -711,7 +714,7 @@ function renderVideo(src, sw, sh, t){
   if(S.vLayout==='cinema'){
     const vw = W, vh = has ? Math.min(H*0.5, W*sh/sw) : W*9/16; const vy = (H-vh)/2 + u*0.6;
     c.save(); c.shadowColor='rgba(0,0,0,.6)'; c.shadowBlur=u*1.5; c.fillStyle='#000'; c.fillRect(0,vy,vw,vh); c.restore();
-    if(has){ c.save(); c.beginPath(); c.rect(0,vy,vw,vh); c.clip(); cover(c,src,sw,sh,0,vy,vw,vh); c.restore(); }
+    if(has){ c.save(); c.beginPath(); c.rect(0,vy,vw,vh); c.clip(); cover(c,src,sw,sh,0,vy,vw,vh); dimVideo(c,0,vy,vw,vh); c.restore(); }
     // thin accent lines
     c.fillStyle=hexA(S.acc,.9); c.fillRect(0,vy-3,W,3); c.fillRect(0,vy+vh,W,3);
     if(titleL) drawLines(c,titleL,font,weight,u*2.2, vy - titleH - u*1.2, titleW,'center','#fff',null);
@@ -732,7 +735,7 @@ function renderVideo(src, sw, sh, t){
   const vx = (W-vw)/2, rad = u*1.0;
   glassPanel(c, vx-u*0.35, y-u*0.35, vw+u*0.7, vh+u*0.7, rad+u*0.3, 'clear', S.vTint, 6, null);
   c.save(); rr(c,vx,y,vw,vh,rad); c.clip();
-  if(has) cover(c,src,sw,sh,vx,y,vw,vh); else { c.fillStyle='rgba(255,255,255,.06)'; c.fillRect(vx,y,vw,vh);
+  if(has){ cover(c,src,sw,sh,vx,y,vw,vh); dimVideo(c,vx,y,vw,vh); } else { c.fillStyle='rgba(255,255,255,.06)'; c.fillRect(vx,y,vw,vh);
     c.fillStyle='rgba(255,255,255,.5)'; c.font=`600 ${u*0.7}px "Readex Pro"`; c.textAlign='center'; c.textBaseline='middle'; c.fillText('اختر فيديو',W/2,y+vh/2); }
   c.restore();
   y += vh;
@@ -1032,6 +1035,7 @@ async function convertVideo(MB, mode){
           return new MB.AudioSample({data, format:'f32-planar', numberOfChannels:2, sampleRate:48000, timestamp:a.timestamp}); } }
     };
     opts.video.frameRate = 30;
+    opts.tags = {};   // fresh file: don't copy the source's metadata (location, device, dates)
     if(end>start+0.2) opts.trim={start, end};
     const conv = await MB.Conversion.init(opts);
     if(!conv.isValid){ throw new Error('التحويل غير ممكن: '+(conv.discardedTracks||[]).map(d=>d.reason).join('، ')); }
